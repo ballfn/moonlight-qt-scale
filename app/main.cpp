@@ -34,6 +34,10 @@
 #include <unistd.h>
 #endif
 
+#ifdef Q_OS_DARWIN
+#include <mach-o/dyld.h>
+#endif
+
 // Don't let SDL hook our main function, since Qt is already
 // doing the same thing. This needs to be before any headers
 // that might include SDL.h themselves.
@@ -468,6 +472,12 @@ static QString detectPortableDir(const char* argv0)
     if (len > 0 && len < MAX_PATH) {
         exeDir = QFileInfo(QString::fromWCharArray(buf, static_cast<int>(len))).absolutePath();
     }
+#elif defined(Q_OS_DARWIN)
+    char buf[4096];
+    uint32_t size = sizeof(buf);
+    if (_NSGetExecutablePath(buf, &size) == 0) {
+        exeDir = QFileInfo(QFileInfo(QString::fromLocal8Bit(buf)).canonicalFilePath()).absolutePath();
+    }
 #elif defined(Q_OS_LINUX)
     char buf[4096];
     ssize_t len = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
@@ -482,7 +492,7 @@ static QString detectPortableDir(const char* argv0)
 
     if (!exeDir.isEmpty()) {
         QDir d(exeDir);
-        for (int i = 0; i < 3; ++i) {
+        for (int i = 0; i < 4; ++i) {
             if (QFile::exists(d.filePath("portable.dat"))) {
                 return d.absolutePath();
             }
@@ -490,6 +500,14 @@ static QString detectPortableDir(const char* argv0)
                 break;
             }
         }
+#ifdef Q_OS_DARWIN
+        // If running from a .app bundle without portable.dat, store data next to the .app
+        QDir bundleDir(exeDir);
+        if (exeDir.endsWith(QStringLiteral(".app/Contents/MacOS")) &&
+            bundleDir.cdUp() && bundleDir.cdUp() && bundleDir.cdUp()) {
+            return bundleDir.absolutePath();
+        }
+#endif
         // Always stay portable relative to the executable directory
         return exeDir;
     }

@@ -43,6 +43,11 @@ bool TailscaleManager::loadPlugin()
 #ifdef Q_OS_WIN
     candidates << QDir(appDir).filePath("moonlight_tailscale.dll")
                << QDir(QDir::currentPath()).filePath("moonlight_tailscale.dll");
+#elif defined(Q_OS_DARWIN)
+    candidates << QDir(appDir).filePath("libmoonlight_tailscale.dylib")
+               << QDir(appDir + "/../Frameworks").filePath("libmoonlight_tailscale.dylib")
+               << QDir(QDir::currentPath()).filePath("libmoonlight_tailscale.dylib")
+               << QStringLiteral("moonlight_tailscale");
 #else
     candidates << QDir(appDir).filePath("libmoonlight_tailscale.so")
                << QDir(appDir + "/../lib").filePath("libmoonlight_tailscale.so")

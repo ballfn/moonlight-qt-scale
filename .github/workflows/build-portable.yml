@@ -154,3 +154,38 @@ jobs:
           name: Moonlight-Tailscale-Linux-x86_64
           path: build/Moonlight-Tailscale-Linux-x86_64.zip
           if-no-files-found: error
+
+  macos-portable:
+    runs-on: macos-26
+    env:
+      QT_VERSION: 6.11.3
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+        with:
+          submodules: 'recursive'
+          fetch-depth: 1
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          cache: true
+          set-env: true
+          add-tools-to-path: true
+          version: ${{ env.QT_VERSION }}
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@073e34d7c2ab4ae6961ed7cca690b3abd5ba5a7e'
+
+      - name: Build macOS Portable Zip
+        run: bash scripts/build-portable-mac.sh
+
+      - name: Upload macOS Portable Zip
+        uses: actions/upload-artifact@v6
+        with:
+          name: Moonlight-Tailscale-macOS
+          path: build/Moonlight-Tailscale-macOS.zip
+          if-no-files-found: error
