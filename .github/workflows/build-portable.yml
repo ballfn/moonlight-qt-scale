@@ -1,5 +1,5 @@
 ---
-name: Build Portable Zips (Windows & Linux)
+name: Build Portable Zips (Windows, Linux, macOS)
 permissions:
   contents: read
 
@@ -81,52 +81,28 @@ jobs:
           echo "DEP_ROOT=$PWD/dep_root" >> "${GITHUB_ENV}"
           echo "$PWD/dep_root/bin" >> "${GITHUB_PATH}"
 
-      - name: Checkout SDL3
-        uses: actions/checkout@v5
-        with:
-          repository: libsdl-org/SDL
-          ref: a3788bf74a279e1f82fc8cec8c8fccbbf248a5c
-          fetch-depth: 0
-          path: deps/SDL
-
-      - name: Build SDL3
-        working-directory: deps/SDL
+      - name: Checkout & Build SDL3
         run: |
-          cmake -DSDL_KMSDRM=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_INSTALL_DOCS=OFF -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON -S . -B build
-          cmake --build build -j
-          sudo cmake --install build
+          git clone https://github.com/libsdl-org/SDL.git deps/SDL
+          git -C deps/SDL checkout a3788bf74a279e1f82fc8cec8c8fccbbf248a5c
+          cmake -DSDL_KMSDRM=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_INSTALL_DOCS=OFF -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON -S deps/SDL -B deps/SDL/build
+          cmake --build deps/SDL/build -j
+          sudo cmake --install deps/SDL/build
 
-      - name: Checkout sdl2-compat
-        uses: actions/checkout@v5
-        with:
-          repository: libsdl-org/sdl2-compat
-          ref: 405a13b6aadf11cb440a9df49d18ee6cb8a87bd7
-          fetch-depth: 0
-          path: deps/sdl2-compat
-
-      - name: Build sdl2-compat
-        working-directory: deps/sdl2-compat
+      - name: Checkout & Build sdl2-compat
         run: |
-          cmake -DSDL2COMPAT_TESTS=OFF -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON -S . -B build
-          cmake --build build -j
-          sudo cmake --install build
+          git clone https://github.com/libsdl-org/sdl2-compat.git deps/sdl2-compat
+          git -C deps/sdl2-compat checkout 405a13b6aadf11cb440a9df49d18ee6cb8a87bd7
+          cmake -DSDL2COMPAT_TESTS=OFF -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON -S deps/sdl2-compat -B deps/sdl2-compat/build
+          cmake --build deps/sdl2-compat/build -j
+          sudo cmake --install deps/sdl2-compat/build
 
-      - name: Checkout SDL_ttf
-        uses: actions/checkout@v5
-        with:
-          repository: libsdl-org/SDL_ttf
-          ref: a883e490e30fb44a5336ea3dcb990c6982c5216f
-          fetch-depth: 0
-          path: deps/SDL_ttf
-          submodules: 'recursive'
-
-      - name: Build SDL_ttf
-        working-directory: deps/SDL_ttf
+      - name: Checkout & Build SDL_ttf
         run: |
-          ./autogen.sh
-          ./configure
-          make -j$(nproc)
-          sudo make install
+          git clone https://github.com/libsdl-org/SDL_ttf.git deps/SDL_ttf
+          git -C deps/SDL_ttf checkout a883e490e30fb44a5336ea3dcb990c6982c5216f
+          git -C deps/SDL_ttf submodule update --init --recursive
+          pushd deps/SDL_ttf && ./autogen.sh && ./configure && make -j$(nproc) && sudo make install && popd
 
       - name: Checkout libva
         uses: actions/checkout@v5
@@ -210,7 +186,7 @@ jobs:
           if-no-files-found: error
 
   macos-portable:
-    runs-on: macos-15
+    runs-on: macos-latest
     env:
       QT_VERSION: 6.11.3
     steps:
