@@ -9,6 +9,7 @@ import AutoUpdateChecker 1.0
 import StreamingPreferences 1.0
 import SystemProperties 1.0
 import SdlGamepadKeyNavigation 1.0
+import TailscaleManager 1.0
 
 ApplicationWindow {
     property bool pollingActive: false
@@ -322,6 +323,41 @@ ApplicationWindow {
                 }
             }
 
+            Button {
+                id: tailscaleButton
+                visible: stackView.currentItem instanceof PcView
+                flat: true
+
+                contentItem: RowLayout {
+                    spacing: 6
+                    Rectangle {
+                        width: 9
+                        height: 9
+                        radius: 5
+                        color: TailscaleManager.running ? "#2ecc71" : (TailscaleManager.state === "NeedsLogin" ? "#f1c40f" : "#95a5a6")
+                    }
+                    Label {
+                        text: TailscaleManager.running && TailscaleManager.selfIp.length > 0
+                              ? ("Tailscale (" + TailscaleManager.selfIp + ")")
+                              : "Tailscale"
+                        font.pointSize: 10
+                    }
+                }
+
+                ToolTip.delay: 1000
+                ToolTip.timeout: 3000
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Configure integrated Tailscale userspace VPN")
+
+                onClicked: {
+                    tailscaleDialog.open()
+                }
+
+                Keys.onDownPressed: {
+                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+                }
+            }
+
             NavigableToolButton {
                 id: addPcButton
                 visible: stackView.currentItem instanceof PcView
@@ -553,5 +589,9 @@ ApplicationWindow {
                 }
             }
         }
+    }
+
+    TailscaleDialog {
+        id: tailscaleDialog
     }
 }

@@ -1,0 +1,156 @@
+---
+name: Build Portable Zips (Windows & Linux)
+permissions:
+  contents: read
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows-portable:
+    runs-on: windows-2025
+    env:
+      QT_VERSION: 6.12.1
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+        with:
+          submodules: 'recursive'
+          fetch-depth: 1
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+
+      - name: Download Moonlight dependencies
+        run: powershell ./setup-deps.ps1
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          cache: true
+          set-env: false
+          add-tools-to-path: false
+          version: ${{ env.QT_VERSION }}
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@073e34d7c2ab4ae6961ed7cca690b3abd5ba5a7e'
+
+      - name: Build Windows Portable Zip
+        shell: cmd
+        env:
+          QT_PATH: ${{ runner.workspace }}\Qt\${{ env.QT_VERSION }}\msvc2022_64\bin
+        run: |
+          set "PATH=%QT_PATH%;C:\msys64\mingw64\bin;%PATH%"
+          call scripts\build-portable-win.bat
+
+      - name: Upload Windows Portable Zip
+        uses: actions/upload-artifact@v6
+        with:
+          name: Moonlight-Tailscale-Windows-x64
+          path: build/Moonlight-Tailscale-Windows-x64.zip
+          if-no-files-found: error
+
+  linux-portable:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+        with:
+          submodules: 'recursive'
+          fetch-depth: 1
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+
+      - name: Setup environment
+        run: |
+          wget -qO - https://packages.lunarg.com/lunarg-signing-key-pub.asc | sudo apt-key add -
+          sudo wget -qO /etc/apt/sources.list.d/lunarg-vulkan-1.4.313-jammy.list https://packages.lunarg.com/vulkan/1.4.313/lunarg-vulkan-1.4.313-jammy.list
+          sudo apt update
+          sudo apt install -y zip qt6-base-dev qt6-declarative-dev libqt6svg6-dev qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-layouts \
+            qml6-module-qtqml-workerscript qml6-module-qtquick-window qml6-module-qtquick python3-pip nasm libgbm-dev libdrm-dev libfreetype-dev libasound2-dev \
+            libdbus-1-dev libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev libglu1-mesa-dev libibus-1.0-dev libpulse-dev libudev-dev libx11-dev libxcursor-dev \
+            libxext-dev libxi-dev libxinerama-dev libxkbcommon-dev libxrandr-dev libxss-dev libxt-dev libxv-dev libxxf86vm-dev libxcb-dri3-dev libx11-xcb-dev \
+            libxfixes-dev libxtst-dev wayland-protocols libopus-dev libvdpau-dev libgl-dev libpipewire-0.3-dev liburing-dev libexpat1-dev vulkan-sdk cmake
+          sudo pip3 install meson
+          mkdir -p dep_root/{bin,include,lib}
+          echo "DEP_ROOT=$PWD/dep_root" >> "${GITHUB_ENV}"
+          echo "$PWD/dep_root/bin" >> "${GITHUB_PATH}"
+
+      - name: Checkout & Build SDL3
+        run: |
+          git clone --depth 1 https://github.com/libsdl-org/SDL.git deps/SDL
+          git -C deps/SDL fetch --depth 1 origin a3788bf74a279e1f82fc8cec8c8fccbbf248a5c
+          git -C deps/SDL checkout a3788bf74a279e1f82fc8cec8c8fccbbf248a5c
+          cmake -DSDL_KMSDRM=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_INSTALL_DOCS=OFF -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON -S deps/SDL -B deps/SDL/build
+          cmake --build deps/SDL/build -j
+          sudo cmake --install deps/SDL/build
+
+      - name: Checkout & Build sdl2-compat
+        run: |
+          git clone --depth 1 https://github.com/libsdl-org/sdl2-compat.git deps/sdl2-compat
+          git -C deps/sdl2-compat fetch --depth 1 origin 405a13b6aadf11cb440a9df49d18ee6cb8a87bd7
+          git -C deps/sdl2-compat checkout 405a13b6aadf11cb440a9df49d18ee6cb8a87bd7
+          cmake -DSDL2COMPAT_TESTS=OFF -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON -S deps/sdl2-compat -B deps/sdl2-compat/build
+          cmake --build deps/sdl2-compat/build -j
+          sudo cmake --install deps/sdl2-compat/build
+
+      - name: Checkout & Build SDL_ttf
+        run: |
+          git clone --depth 1 --recursive https://github.com/libsdl-org/SDL_ttf.git deps/SDL_ttf
+          git -C deps/SDL_ttf fetch --depth 1 origin a883e490e30fb44a5336ea3dcb990c6982c5216f
+          git -C deps/SDL_ttf checkout a883e490e30fb44a5336ea3dcb990c6982c5216f
+          pushd deps/SDL_ttf && ./autogen.sh && ./configure && make -j$(nproc) && sudo make install && popd
+
+      - name: Checkout & Build libva
+        run: |
+          git clone --depth 1 --branch 2.24.1 https://github.com/intel/libva.git deps/libva
+          pushd deps/libva && ./autogen.sh && ./configure --enable-x11=yes --enable-glx=no --enable-drm=no --enable-wayland=no && make -j$(nproc) && sudo make install && popd
+
+      - name: Checkout & Build libplacebo
+        run: |
+          git clone --depth 1 --branch v7.387.0 --recursive https://github.com/haasn/libplacebo.git deps/libplacebo
+          pushd deps/libplacebo && meson setup build -Dvulkan=enabled -Dopengl=disabled -Ddemos=false && ninja -C build && sudo ninja install -C build && popd
+
+      - name: Build dav1d
+        run: |
+          git clone --branch 1.5.5 --depth 1 https://code.videolan.org/videolan/dav1d.git deps/dav1d
+          pushd deps/dav1d && meson setup build -Ddefault_library=static -Dbuildtype=release -Denable_tools=false -Denable_tests=false && ninja -C build && sudo ninja install -C build && popd
+
+      - name: Checkout & Build FFmpeg
+        run: |
+          git clone --branch n9.1 --depth 1 https://github.com/FFmpeg/FFmpeg.git deps/FFmpeg
+          pushd deps/FFmpeg
+          ./configure --enable-pic --enable-lto --disable-static --enable-shared --disable-all --disable-autodetect \
+            --enable-avcodec --enable-avformat --enable-swscale \
+            --enable-decoder=h264 --enable-decoder=hevc --enable-decoder=av1 \
+            --enable-vaapi --enable-hwaccel=h264_vaapi --enable-hwaccel=hevc_vaapi --enable-hwaccel=av1_vaapi \
+            --enable-vdpau --enable-hwaccel=h264_vdpau --enable-hwaccel=hevc_vdpau --enable-hwaccel=av1_vdpau \
+            --enable-libdrm --enable-vulkan --enable-hwaccel=h264_vulkan --enable-hwaccel=hevc_vulkan --enable-hwaccel=av1_vulkan \
+            --enable-libdav1d --enable-decoder=libdav1d
+          make -j$(nproc)
+          sudo make install
+          popd
+
+      - name: Install linuxdeploy
+        working-directory: dep_root/bin
+        run: |
+          wget https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          wget https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy*.AppImage
+
+      - name: Build Linux Portable Zip
+        run: |
+          sudo ldconfig
+          bash scripts/build-portable-linux.sh
+
+      - name: Upload Linux Portable Zip
+        uses: actions/upload-artifact@v6
+        with:
+          name: Moonlight-Tailscale-Linux-x86_64
+          path: build/Moonlight-Tailscale-Linux-x86_64.zip
+          if-no-files-found: error

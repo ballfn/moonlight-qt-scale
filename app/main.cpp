@@ -31,6 +31,7 @@
 #include <errno.h>
 #include <sys/socket.h>
 #include <signal.h>
+#include <unistd.h>
 #endif
 
 // Don't let SDL hook our main function, since Qt is already
@@ -65,6 +66,7 @@
 #include "backend/autoupdatechecker.h"
 #include "backend/computermanager.h"
 #include "backend/systemproperties.h"
+#include "backend/tailscalemanager.h"
 #include "streaming/session.h"
 #include "settings/streamingpreferences.h"
 #include "gui/sdlgamepadkeynavigation.h"
@@ -453,6 +455,48 @@ void configureSignalHandlers()
 
 #endif
 
+static QString detectPortableDir(const char* argv0)
+{
+    if (QFile::exists(QDir::currentPath() + "/portable.dat")) {
+        return QDir::currentPath();
+    }
+
+    QString exeDir;
+#ifdef Q_OS_WIN32
+    wchar_t buf[MAX_PATH];
+    DWORD len = GetModuleFileNameW(nullptr, buf, MAX_PATH);
+    if (len > 0 && len < MAX_PATH) {
+        exeDir = QFileInfo(QString::fromWCharArray(buf, static_cast<int>(len))).absolutePath();
+    }
+#elif defined(Q_OS_LINUX)
+    char buf[4096];
+    ssize_t len = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+    if (len > 0) {
+        buf[len] = '\0';
+        exeDir = QFileInfo(QString::fromLocal8Bit(buf)).absolutePath();
+    }
+#endif
+    if (exeDir.isEmpty() && argv0) {
+        exeDir = QFileInfo(QString::fromLocal8Bit(argv0)).absolutePath();
+    }
+
+    if (!exeDir.isEmpty()) {
+        QDir d(exeDir);
+        for (int i = 0; i < 3; ++i) {
+            if (QFile::exists(d.filePath("portable.dat"))) {
+                return d.absolutePath();
+            }
+            if (!d.cdUp()) {
+                break;
+            }
+        }
+        // Always stay portable relative to the executable directory
+        return exeDir;
+    }
+
+    return QDir::currentPath();
+}
+
 int main(int argc, char *argv[])
 {
     SDL_SetMainReady();
@@ -467,10 +511,13 @@ int main(int argc, char *argv[])
     QCoreApplication::setOrganizationDomain("moonlight-stream.com");
     QCoreApplication::setApplicationName("Moonlight");
 
-    if (QFile(QDir::currentPath() + "/portable.dat").exists()) {
+    const QString portableDir = detectPortableDir(argc > 0 ? argv[0] : nullptr);
+    const bool isPortable = !portableDir.isEmpty();
+    if (isPortable) {
+        QDir::setCurrent(portableDir);
         QSettings::setDefaultFormat(QSettings::IniFormat);
-        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, QDir::currentPath());
-        QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, QDir::currentPath());
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, portableDir);
+        QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, portableDir);
 
         // Initialize paths for portable mode
         Path::initialize(true);
@@ -1000,9 +1047,13 @@ int main(int argc, char *argv[])
                                                    [](QQmlEngine* qmlEngine, QJSEngine*) -> QObject* {
                                                        return StreamingPreferences::get(qmlEngine);
                                                    });
+    qmlRegisterSingletonInstance("TailscaleManager", 1, 0, "TailscaleManager", TailscaleManager::instance());
 
     // Create the identity manager on the main thread
     IdentityManager::get();
+
+    // Initialize embedded Tailscale plugin
+    TailscaleManager::instance()->initialize(isPortable, QDir::currentPath());
 
     // We require the Material theme
     QQuickStyle::setStyle("Material");

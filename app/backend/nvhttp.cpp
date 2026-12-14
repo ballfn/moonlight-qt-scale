@@ -1,5 +1,6 @@
 #include "nvhttp.h"
 #include "nvcomputer.h"
+#include "tailscalemanager.h"
 #include <Limelight.h>
 
 #include <QCoreApplication>
@@ -61,10 +62,11 @@ void NvHTTP::setAddress(NvAddress address)
 
     m_Address = address;
 
-    m_BaseUrlHttp.setHost(address.address());
-    m_BaseUrlHttps.setHost(address.address());
+    NvAddress effective = TailscaleManager::instance()->resolveTunnelAddress(address);
+    m_BaseUrlHttp.setHost(effective.address());
+    m_BaseUrlHttps.setHost(effective.address());
 
-    m_BaseUrlHttp.setPort(address.port());
+    m_BaseUrlHttp.setPort(effective.port());
 }
 
 void NvHTTP::setHttpsPort(uint16_t port)

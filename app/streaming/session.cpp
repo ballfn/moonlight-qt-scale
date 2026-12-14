@@ -2,6 +2,7 @@
 #include "settings/streamingpreferences.h"
 #include "streaming/streamutils.h"
 #include "backend/richpresencemanager.h"
+#include "backend/tailscalemanager.h"
 
 #include <Limelight.h>
 #include "SDL_compat.h"
@@ -1658,7 +1659,8 @@ bool Session::startConnectionAsync()
         return false;
     }
 
-    QByteArray hostnameStr = m_Computer->activeAddress.address().toUtf8();
+    NvAddress effectiveAddress = TailscaleManager::instance()->resolveTunnelAddress(m_Computer->activeAddress);
+    QByteArray hostnameStr = effectiveAddress.address().toUtf8();
     QByteArray siAppVersion = m_Computer->appVersion.toUtf8();
 
     SERVER_INFORMATION hostInfo;
