@@ -49,7 +49,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: Moonlight-Tailscale-Windows-x64
-          path: build/Moonlight-Tailscale-Windows-x64.zip
+          path: build/deploy-x64-release/*
           if-no-files-found: error
 
   linux-portable:
@@ -83,8 +83,7 @@ jobs:
 
       - name: Checkout & Build SDL3
         run: |
-          git clone https://github.com/libsdl-org/SDL.git deps/SDL
-          git -C deps/SDL checkout a3788bf74a279e1f82fc8cec8c8fccbbf248a5c
+          git clone --depth 1 --branch release-3.4.22 https://github.com/libsdl-org/SDL.git deps/SDL
           cmake -DSDL_KMSDRM=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_INSTALL_DOCS=OFF -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON -S deps/SDL -B deps/SDL/build
           cmake --build deps/SDL/build -j
           sudo cmake --install deps/SDL/build
@@ -182,7 +181,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: Moonlight-Tailscale-Linux-x86_64
-          path: build/Moonlight-Tailscale-Linux-x86_64.zip
+          path: build/deploy-release/*
           if-no-files-found: error
 
   macos-portable:
@@ -217,5 +216,5 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: Moonlight-Tailscale-macOS
-          path: build/Moonlight-Tailscale-macOS.zip
+          path: build/deploy-macos/*
           if-no-files-found: error
